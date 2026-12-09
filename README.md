@@ -71,7 +71,7 @@ wealth-agent-frontend/           Vue 3 前端
 | `MCP_SERVER_PORT` | 否 | `8081` | MCP Server 端口 |
 | `AGENT_STATE_DIR` | 否 | `./data/agent-state` | 多轮会话状态目录 |
 
-密钥只经环境变量注入，禁止写入配置文件或提交仓库。
+密钥只经环境变量注入，禁止写入配置文件或提交仓库。完整变量清单见 [.env.example](.env.example)。
 
 ### 2. 启动 MCP Server（8081）
 
