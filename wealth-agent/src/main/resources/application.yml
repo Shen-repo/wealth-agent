@@ -21,3 +21,10 @@ mcp:
     product-url: ${MCP_PRODUCT_URL:http://localhost:8081/mcp/product}
     allocation-url: ${MCP_ALLOCATION_URL:http://localhost:8081/mcp/allocation}
     research-url: ${MCP_RESEARCH_URL:http://localhost:8081/mcp/research}
+
+# 健康检查：只暴露 health 与 info，供容器编排探活，不暴露其他管理端点
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

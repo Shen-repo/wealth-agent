@@ -1,0 +1,66 @@
+name: wealth-agent
+
+services:
+  mcp:
+    build:
+      context: ./wealth-agent
+      args:
+        MAVEN_PROFILE: mcp-server
+        APP_PORT: 8081
+    image: wealth-agent-mcp:local
+    environment:
+      SPRING_PROFILES_ACTIVE: mcp
+      MCP_SERVER_PORT: "8081"
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:?请先设置 MCP_AUTH_TOKEN}
+    ports:
+      - "8081:8081"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+  agent:
+    build:
+      context: ./wealth-agent
+      args:
+        APP_PORT: 8080
+    image: wealth-agent-agent:local
+    depends_on:
+      mcp:
+        condition: service_healthy
+    environment:
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:?请先设置 DEEPSEEK_API_KEY}
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:?请先设置 MCP_AUTH_TOKEN}
+      MCP_CLIENT_MODE: remote
+      MCP_PRODUCT_URL: http://mcp:8081/mcp/product
+      MCP_ALLOCATION_URL: http://mcp:8081/mcp/allocation
+      MCP_RESEARCH_URL: http://mcp:8081/mcp/research
+      AGENT_STATE_DIR: /app/data/agent-state
+    volumes:
+      - agent-state:/app/data
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 40s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./wealth-agent-frontend
+    image: wealth-agent-frontend:local
+    depends_on:
+      agent:
+        condition: service_healthy
+    ports:
+      - "5173:80"
+    restart: unless-stopped
+
+volumes:
+  agent-state:

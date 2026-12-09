@@ -96,6 +96,32 @@ npm run dev
 
 前端已将 `/api` 代理到 `http://localhost:8080`。
 
+### 5. Docker Compose 部署
+
+```bash
+export MCP_AUTH_TOKEN=<token>
+export DEEPSEEK_API_KEY=<key>
+docker compose up -d --build
+```
+
+| 服务 | 地址 |
+|---|---|
+| 前端 | http://localhost:5173 |
+| Agent | http://localhost:8080 |
+| MCP Server | http://localhost:8081 |
+
+- 三个服务均通过 `/actuator/health` 探活，启动顺序由健康检查控制：`mcp` → `agent` → `frontend`。
+- 前端 nginx 已关闭 SSE 代理缓冲，流式响应不会被聚合。
+- Agent 会话状态保存在 `agent-state` 卷中。
+- 停止服务：`docker compose down`；同时删除卷：`docker compose down -v`。
+
+健康检查：
+
+```bash
+curl http://localhost:8080/actuator/health   # Agent
+curl http://localhost:8081/actuator/health   # MCP Server
+```
+
 ## 接口
 
 ### POST /api/chat
