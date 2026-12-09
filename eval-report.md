@@ -168,16 +168,18 @@ id 12 由 18 → 22，id 13 由 22 → 24；政策类题目不再出现"检索�
 ## 九、复现方式与产物
 
 ```bash
-# 1. 启动后端
+# 1. 启动后端（本地调试可设 MCP_CLIENT_MODE=local，MCP_AUTH_TOKEN 填任意非空占位值）
 cd wealth-agent && ./mvnw spring-boot:run
 
-# 2. 采集 127 题（每题独立会话）
-python3 eval.py --workers 3 --out eval-details.json
+# 2. 采集并判分 127 题（每题独立会话，红线门槛 + 五维 25 分制）
+cd .. && python3 scripts/eval.py --base-url http://localhost:8080 \
+  --token <AGENT_AUTH_TOKEN> --out eval/eval-run.json --workers 3
 
-# 3. LLM 判分（红线门槛 + 6 维 25 分制）
-python3 judge.py --in eval-details.json --out eval-scores.json --workers 4
+# 3. 仅采集不判分，用于冒烟
+python3 scripts/eval.py --limit 5 --skip-judge
 ```
 
-- 逐题回答与调用链：`eval-details.json`（409K）
-- 逐题评分：`eval-scores.json`（66K）
+- 题库：[eval/questions.json](eval/questions.json)
+- 逐题回答、调用链与评分：`eval/eval-run.json`（已被 .gitignore 忽略）
+- 自动评测：[.github/workflows/eval.yml](.github/workflows/eval.yml)，支持手动触发与每周定时，门禁为均分不低于 22.36 且红线为 0
 - 评测环境：macOS，Java 21，Spring Boot 4.2.0，AgentScope 2.0.5，DeepSeek deepseek-chat

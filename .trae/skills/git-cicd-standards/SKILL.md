@@ -64,7 +64,7 @@ description: 存储 Git 提交规范、分支策略、PR 评审与 CI/CD 流水�
 
 ## 九、本项目流水线
 - JDK 21，使用 Maven Wrapper。
-- 合并门禁：`./mvnw test`（当前 8 个用例：`McpContractTest` 3、`McpRemoteToolkitTest` 1、`WealthAgentSmokeTest` 3、`WealthAgentApplicationTests` 1），失败即阻断。
+- 合并门禁：`./mvnw test`（当前 70 个用例，覆盖 Web 鉴权与流式、MCP 契约、合规、工具边界与 Actuator 指标），失败即阻断。
 - 后端打包：`./mvnw -Pmcp-server package`（MCP Server 入口）。
 - 前端构建：`npm ci && npm run build`（含 `vue-tsc` 类型检查）。
 - 启动冒烟：双入口各做一次健康检查——Agent 8080、MCP Server 8081。

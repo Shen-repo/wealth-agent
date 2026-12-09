@@ -28,7 +28,7 @@ Skill 位于 `.trae/skills/`，通过 Skill 工具加载（或输入 `/技能名
 ## 三、修改后必须验证
 
 ```bash
-cd wealth-agent && ./mvnw test        # 当前 8 个用例，必须全绿
+cd wealth-agent && ./mvnw test        # 当前 70 个用例，必须全绿
 cd wealth-agent-frontend && npm run build   # 含 vue-tsc 类型检查
 ```
 
