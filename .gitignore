@@ -38,6 +38,10 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
+# ---- Python ----
+__pycache__/
+*.pyc
+
 # ---- 运行期状态与日志 ----
 wealth-agent/data/
 *.log
@@ -46,6 +50,7 @@ logs/
 # ---- 评测大产物（可重新生成，评测报告 eval-report.md 保留）----
 eval-details.json
 eval-scores.json
+eval/eval-run.json
 
 # ---- 临时截图 ----
 .screenshots/

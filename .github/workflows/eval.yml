@@ -1,0 +1,97 @@
+name: Eval
+
+# 127 题评测不阻塞日常合并：仅手动触发与每周定时执行
+on:
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: 平均分基线（25 分制，默认 22.36）
+        required: false
+        default: '22.36'
+  schedule:
+    - cron: '0 2 * * 1'
+
+concurrency:
+  group: eval-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    name: eval-127
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: wealth-agent/pom.xml
+
+      - name: Check DeepSeek secret
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: |
+          if [ -z "$DEEPSEEK_API_KEY" ]; then
+            echo "缺少仓库 Secret DEEPSEEK_API_KEY，无法调用模型与判分" >&2
+            exit 1
+          fi
+
+      - name: Build agent
+        working-directory: wealth-agent
+        run: ./mvnw -B -q -DskipTests package
+
+      - name: Start agent
+        working-directory: wealth-agent
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          MCP_AUTH_TOKEN: eval-mcp-token
+          MCP_CLIENT_MODE: local
+          AGENT_AUTH_TOKEN: eval-token
+        run: |
+          nohup java -jar target/wealth-agent-0.0.1-SNAPSHOT.jar > "$RUNNER_TEMP/agent.log" 2>&1 &
+          echo "AGENT_PID=$!" >> "$GITHUB_ENV"
+          for _ in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/actuator/health > /dev/null; then
+              echo "Agent 已就绪"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Agent 启动超时" >&2
+          tail -100 "$RUNNER_TEMP/agent.log" >&2
+          exit 1
+
+      - name: Run evaluation
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          EVAL_BASELINE: ${{ github.event.inputs.baseline || '22.36' }}
+        run: |
+          python3 scripts/eval.py \
+            --base-url http://localhost:8080 \
+            --token eval-token \
+            --out eval/eval-run.json
+
+      - name: Upload eval result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-run
+          path: |
+            eval/eval-run.json
+            ${{ runner.temp }}/agent.log
+          if-no-files-found: warn
+
+      - name: Stop agent
+        if: always()
+        run: |
+          if [ -n "$AGENT_PID" ]; then
+            kill "$AGENT_PID" 2>/dev/null || true
+          fi
