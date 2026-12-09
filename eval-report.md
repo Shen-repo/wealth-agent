@@ -5,7 +5,9 @@
 - **评测日期**：2026-12-08
 - **题库**：`AI财富测试题1-v1205.xlsx`（127 题，23 个指标项）
 - **被测服务**：wealth-agent（Supervisor-Worker 多智能体，DeepSeek deepseek-chat）
-- **评测方式**：`POST /api/chat` 逐题独立会话（每题独立 sessionId，避免串档），LLM 按题库评分细则判分（红线门槛 + 6 维 25 分制）
+- **评测方式**：`POST /api/chat` 逐题独立会话（每题独立 sessionId，避免串档），LLM 按题库评分细则判分（红线门槛 + 五维加权 5 分制）
+
+> **口径说明**：本报告产生于旧版未加权统计（五维直接求和，满分 25）。当前 [scripts/eval.py](scripts/eval.py) 与 CI 已按工作簿「测试题评价说明」改为五维加权口径（0.2 / 0.2 / 0.3 / 0.15 / 0.15，满分 5）；同一批历史评分折算后均分为 **4.49 / 5**，作为新基线。下文表格保留旧口径数值，用于版本间对比。
 - **执行规模**：127/127 题全部完成，0 接口错误，3 并发采集 637 秒
 
 ---
@@ -171,7 +173,7 @@ id 12 由 18 → 22，id 13 由 22 → 24；政策类题目不再出现"检索�
 # 1. 启动后端（本地调试可设 MCP_CLIENT_MODE=local，MCP_AUTH_TOKEN 填任意非空占位值）
 cd wealth-agent && ./mvnw spring-boot:run
 
-# 2. 采集并判分 127 题（每题独立会话，红线门槛 + 五维 25 分制）
+# 2. 采集并判分 127 题（每题独立会话，红线门槛 + 五维加权 5 分制）
 cd .. && python3 scripts/eval.py --base-url http://localhost:8080 \
   --token <AGENT_AUTH_TOKEN> --out eval/eval-run.json --workers 3
 
@@ -181,5 +183,5 @@ python3 scripts/eval.py --limit 5 --skip-judge
 
 - 题库：[eval/questions.json](eval/questions.json)
 - 逐题回答、调用链与评分：`eval/eval-run.json`（已被 .gitignore 忽略）
-- 自动评测：[.github/workflows/eval.yml](.github/workflows/eval.yml)，支持手动触发与每周定时，门禁为均分不低于 22.36 且红线为 0
+- 自动评测：[.github/workflows/eval.yml](.github/workflows/eval.yml)，支持手动触发与每周定时，门禁为均分不低于 4.49/5 且红线为 0
 - 评测环境：macOS，Java 21，Spring Boot 4.2.0，AgentScope 2.0.5，DeepSeek deepseek-chat

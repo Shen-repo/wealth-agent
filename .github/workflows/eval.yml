@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       baseline:
-        description: 平均分基线（25 分制，默认 22.36）
+        description: 平均分基线（五维加权 5 分制，默认 4.49）
         required: false
-        default: '22.36'
+        default: '4.49'
   schedule:
     - cron: '0 2 * * 1'
 
@@ -72,7 +72,7 @@ jobs:
       - name: Run evaluation
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          EVAL_BASELINE: ${{ github.event.inputs.baseline || '22.36' }}
+          EVAL_BASELINE: ${{ github.event.inputs.baseline || '4.49' }}
         run: |
           python3 scripts/eval.py \
             --base-url http://localhost:8080 \

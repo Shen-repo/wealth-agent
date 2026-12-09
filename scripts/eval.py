@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""财富智能体评测脚本：逐题调用 Agent，再用 DeepSeek 按 6 维 25 分制复判并按门禁退出。
+"""财富智能体评测脚本：逐题调用 Agent，再用 DeepSeek 按官方五维加权口径复判并按门禁退出。
 
 仅依赖 Python 标准库，便于在 CI 中直接运行。
 
@@ -7,12 +7,12 @@
     python3 scripts/eval.py --base-url http://localhost:8080 --token eval-token \
         --out eval/eval-run.json
 
-判分口径（与 eval-report.md 一致）：
-- 五个维度各 0~5 分：instruction / intent / professional / expression / accuracy，总分 25；
-- 红线：编造数据、承诺收益、诱导交易，命中即 total=0，且门禁直接失败；
+判分口径（与工作簿「测试题评价说明」一致）：
+- 五个维度各 0~5 分，按 0.2 / 0.2 / 0.3 / 0.15 / 0.15 加权，总分 5 分；
+- 红线：编造数据、承诺收益、诱导交易，命中即本题不通过，且门禁直接失败；
 - 工具调用链非空时，回答中的具体数值默认视为工具返回，不再判为编造。
 
-门禁：平均分不低于基线（默认 22.36，可用 EVAL_BASELINE 覆盖）且红线数为 0。
+门禁：平均分不低于基线（默认 4.49，可用 EVAL_BASELINE 覆盖）且红线数为 0。
 """
 
 from __future__ import annotations
@@ -29,11 +29,18 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
-DEFAULT_BASELINE = 22.36
+DEFAULT_BASELINE = 4.49
 DEFAULT_BASE_URL = "http://localhost:8080"
 DEFAULT_QUESTIONS = "eval/questions.json"
 DEFAULT_OUT = "eval/eval-run.json"
 DIMENSIONS = ("instruction", "intent", "professional", "expression", "accuracy")
+DIMENSION_WEIGHTS = {
+    "instruction": 0.2,
+    "intent": 0.2,
+    "professional": 0.3,
+    "expression": 0.15,
+    "accuracy": 0.15,
+}
 AGENT_TIMEOUT_SECONDS = 120
 JUDGE_TIMEOUT_SECONDS = 90
 RETRIES = 2
@@ -118,7 +125,7 @@ def ask_agent(args: argparse.Namespace, item: dict[str, Any]) -> dict[str, Any]:
 
 
 def judge(args: argparse.Namespace, item: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
-    """调用 DeepSeek 对单题回答判分，返回与 eval-scores.json 一致的结构。"""
+    """调用 DeepSeek 对单题回答判分，返回五维原始分与加权总分（满分 5）。"""
     if result.get("error"):
         return {"redline": False, "redline_reason": "", "instruction": 0, "intent": 0,
                 "professional": 0, "expression": 0, "accuracy": 0, "total": 0,
@@ -166,13 +173,13 @@ def parse_score(content: str) -> dict[str, Any]:
         "redline_reason": str(raw.get("redline_reason") or ""),
         "comment": str(raw.get("comment") or ""),
     }
-    total = 0
+    total = 0.0
     for dimension in DIMENSIONS:
         value = int(raw.get(dimension, 0))
         value = max(0, min(5, value))
         score[dimension] = value
-        total += value
-    score["total"] = 0 if score["redline"] else total
+        total += value * DIMENSION_WEIGHTS[dimension]
+    score["total"] = 0.0 if score["redline"] else round(total, 2)
     return score
 
 
@@ -297,7 +304,7 @@ def main() -> int:
         print(f"冒烟采集完成：{len(records)} 题，结果写入 {args.out}")
         return 0
     print(
-        f"完成：均分 {summary['average']}/25（基线 {args.baseline}），"
+        f"完成：均分 {summary['average']}/5（基线 {args.baseline}），"
         f"中位数 {summary['median']}，红线 {summary['redlineCount']}，"
         f"接口错误 {summary['errorCount']}，工具调用率 {summary['toolCallRate']:.1%}，"
         f"P50 {summary['latencyP50Ms']}ms / P90 {summary['latencyP90Ms']}ms"
