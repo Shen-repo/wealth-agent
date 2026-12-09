@@ -1,9 +1,10 @@
 package com.shen.wealthagent.trace;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.stereotype.Component;
 
 /**
@@ -29,14 +30,14 @@ public class TraceCollector {
      * 一次问答的调用链记录：包含工具调用清单、模型调用次数与总耗时。
      */
     public static final class Trace {
-        /** 被调用的工具清单（名称 + 入参）。 */
-        private final List<ToolCall> toolCalls = new ArrayList<>();
-        /** 模型调用次数。 */
-        private int modelCalls = 0;
+        /** 被调用的工具清单；工具回调可能来自不同线程，使用并发安全集合。 */
+        private final List<ToolCall> toolCalls = new CopyOnWriteArrayList<>();
+        /** 模型调用次数，使用原子计数保证并发自增不丢更新。 */
+        private final AtomicInteger modelCalls = new AtomicInteger();
         /** 调用开始时间戳（纳秒）。 */
         private final long startNanos = System.nanoTime();
-        /** 调用总耗时（毫秒）。 */
-        private long elapsedMs = 0;
+        /** 调用总耗时（毫秒），结束时写入，用 volatile 保证读取线程可见。 */
+        private volatile long elapsedMs = 0;
 
         /**
          * 记录一次工具调用。
@@ -50,7 +51,7 @@ public class TraceCollector {
 
         /** 记录一次模型调用（调用次数加一）。 */
         void recordModelCall() {
-            modelCalls++;
+            modelCalls.incrementAndGet();
         }
 
         /** 结束调用链，计算并保存总耗时。 */
@@ -73,7 +74,7 @@ public class TraceCollector {
          * @return 模型调用次数
          */
         public int modelCalls() {
-            return modelCalls;
+            return modelCalls.get();
         }
 
         /**

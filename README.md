@@ -181,7 +181,7 @@ SSE 流式返回，事件名为 `delta`、`done`、`error`，`data` 为 `ChatStr
 ## 质量门禁
 
 ```bash
-# 后端：50 个用例 + Checkstyle + JaCoCo（行 75%、分支 45% 下限）
+# 后端：57 个用例 + Checkstyle + JaCoCo（行 75%、分支 45% 下限）
 cd wealth-agent && ./mvnw verify
 
 # 前端：lint + 单测 + 类型检查与构建

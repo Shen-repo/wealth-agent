@@ -53,7 +53,7 @@ Agent 负责对话编排、合规拦截与调用链采集；MCP Server 只暴露
 ./mvnw verify
 ```
 
-包含 50 个单元/集成测试、Checkstyle 检查，以及 JaCoCo 覆盖率门禁（行 75%、分支 45%）。
+包含 57 个单元/集成测试、Checkstyle 检查，以及 JaCoCo 覆盖率门禁（行 75%、分支 45%）。
 
 ## 数据说明
 

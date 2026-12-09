@@ -5,6 +5,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -20,6 +22,9 @@ public class McpAuthFilter extends OncePerRequestFilter {
 
     /** MCP endpoint 统一前缀。 */
     private static final String MCP_PREFIX = "/mcp/";
+
+    /** Bearer 认证方案前缀。 */
+    private static final String BEARER_PREFIX = "Bearer ";
 
     /** MCP 服务配置，提供期望的鉴权令牌。 */
     private final McpProperties properties;
@@ -48,8 +53,8 @@ public class McpAuthFilter extends OncePerRequestFilter {
         String uri = request.getRequestURI();
         if (uri != null && uri.startsWith(MCP_PREFIX)) {
             String header = request.getHeader("Authorization");
-            String expected = "Bearer " + properties.authToken();
-            if (header == null || !header.equals(expected)) {
+            String expected = BEARER_PREFIX + properties.authToken();
+            if (header == null || !constantTimeEquals(header, expected)) {
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 response.setContentType("application/json;charset=UTF-8");
                 response.getWriter().write("{\"error\":\"unauthorized\"}");
@@ -57,5 +62,18 @@ public class McpAuthFilter extends OncePerRequestFilter {
             }
         }
         filterChain.doFilter(request, response);
+    }
+
+    /**
+     * 以常量时间比较认证头，避免通过响应耗时逐字节推断令牌内容。
+     *
+     * @param actual 请求携带的认证头
+     * @param expected 期望的认证头
+     * @return 是否一致
+     */
+    private static boolean constantTimeEquals(String actual, String expected) {
+        return MessageDigest.isEqual(
+                actual.getBytes(StandardCharsets.UTF_8),
+                expected.getBytes(StandardCharsets.UTF_8));
     }
 }
