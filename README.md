@@ -61,6 +61,10 @@ wealth-agent-frontend/           Vue 3 前端
 | `MCP_AUTH_TOKEN` | MCP Server 必填 | 无 | MCP 鉴权令牌，缺失时服务拒绝启动；Agent 远程模式需与之一致 |
 | `AGENT_AUTH_TOKEN` | 生产必填 | 无 | Agent HTTP 鉴权令牌；为空时不做鉴权，仅限本地开发 |
 | `AGENT_RATE_LIMIT_PER_MINUTE` | 否 | `60` | 单客户端每分钟请求上限，小于等于 0 表示不限流 |
+| `AGENT_GATEWAY_SECRET` | 生产推荐 | 无 | 网关身份签名密钥；配置后校验网关注入的用户标识，未配置时忽略客户端 `X-User-Id` |
+| `AGENT_GATEWAY_MAX_SKEW_SECONDS` | 否 | `300` | 网关身份时间戳允许偏差，单位秒 |
+| `OTEL_TRACES_SAMPLE_RATE` | 否 | `0.1` | 启用 `otlp` profile 后的追踪采样率 |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | 否 | `http://localhost:4318/v1/traces` | OTLP 追踪上报地址 |
 | `MCP_CLIENT_MODE` | 否 | `remote` | `remote` 调用 MCP Server；`local` 直接注册本地工具，供离线调试 |
 | `DEEPSEEK_MODEL` | 否 | `deepseek-chat` | 模型名称 |
 | `DEEPSEEK_BASE_URL` | 否 | `https://api.deepseek.com` | 模型服务地址 |
@@ -87,7 +91,7 @@ export AGENT_AUTH_TOKEN=<token>   # 不设置则以无鉴权模式运行，仅�
 ./mvnw spring-boot:run
 ```
 
-如只需本地调试，可设置 `MCP_CLIENT_MODE=local`，此时无需启动 MCP Server，也无需 `MCP_AUTH_TOKEN`。
+如只需本地调试，可设置 `MCP_CLIENT_MODE=local`，此时无需启动 MCP Server；启动校验仍要求 `MCP_AUTH_TOKEN` 非空，可设为任意占位值。
 
 ### 4. 启动前端（5173）
 
@@ -133,14 +137,36 @@ curl http://localhost:8080/actuator/prometheus   # Agent
 curl http://localhost:8081/actuator/prometheus   # MCP Server
 ```
 
+### 日志与追踪
+
+- 默认输出控制台文本日志；叠加 `json-logs` profile 后输出 ECS 结构化 JSON，便于日志平台按字段检索：
+  `--spring.profiles.active=json-logs`。
+- 分布式追踪默认关闭；叠加 `otlp` profile 后开启 OpenTelemetry 追踪并按采样率导出到 OTLP HTTP 端点：
+  `--spring.profiles.active=otlp`。未部署 OpenTelemetry Collector 时不要开启，否则导出器会持续重试上报。
+- 两个 profile 可组合：`--spring.profiles.active=json-logs,otlp`。
+
 ## 接口
 
-`/api` 接口支持 Bearer 鉴权与按客户端限流：
+`/api` 接口支持 Bearer 鉴权、网关身份校验与按客户端限流：
 
 - 配置 `AGENT_AUTH_TOKEN` 后，请求需携带 `Authorization: Bearer <AGENT_AUTH_TOKEN>`，否则返回 `401`。
-- 单客户端每分钟超过 `AGENT_RATE_LIMIT_PER_MINUTE` 次返回 `429`，并带 `Retry-After: 60`。
+- 单客户端每分钟超过 `AGENT_RATE_LIMIT_PER_MINUTE` 次返回 `429`，并带 `Retry-After: 60`。该限流为单实例内存兜底，多实例部署时须在网关按用户维度限流。
 - 未配置令牌时不做鉴权，仅用于本地开发；生产环境必须配置。
 - 容器部署时由 nginx 代理注入令牌，浏览器侧不保存令牌。
+
+### 网关注入用户身份
+
+配置 `AGENT_GATEWAY_SECRET` 后，网关需为每个请求注入以下请求头，服务端校验通过后才把 `X-User-Id` 作为可信身份：
+
+| 请求头 | 说明 |
+|---|---|
+| `X-User-Id` | 网关认证后的用户标识 |
+| `X-User-Timestamp` | Unix 秒级时间戳，与服务端偏差不得超过 `AGENT_GATEWAY_MAX_SKEW_SECONDS` |
+| `X-User-Signature` | `HMAC-SHA256(secret, userId + "\n" + timestamp)` 的小写十六进制 |
+
+- 缺失、时间戳过期或签名不符均返回 `401`，响应体 `{"message":"缺少或无效的用户身份"}`。
+- 未配置 `AGENT_GATEWAY_SECRET` 时，服务端一律忽略客户端自带的 `X-User-Id`，避免绕过网关伪造身份。
+- 客户ID解析优先级：网关身份 > 请求体 `userId` > `sessionId`。
 
 ### POST /api/chat
 
@@ -199,7 +225,7 @@ SSE 流式返回，事件名为 `delta`、`done`、`error`，`data` 为 `ChatStr
 ## 质量门禁
 
 ```bash
-# 后端：66 个用例 + Checkstyle + JaCoCo（行 75%、分支 45% 下限）
+# 后端：70 个用例 + Checkstyle + JaCoCo（行 75%、分支 45% 下限）
 cd wealth-agent && ./mvnw verify
 
 # 前端：lint + 单测 + 类型检查与构建
@@ -210,7 +236,12 @@ CI 配置见 [.github/workflows/ci.yml](.github/workflows/ci.yml)，push 与 PR 
 
 ## 评测
 
-127 题评测报告见 [eval-report.md](eval-report.md)。当前均分基线 22.36/25，编造数据、承诺收益、诱导交易三类红线 0 容忍。评测方法与指标口径见 [Phase5-流式性能与评测回归](.trae/documents/Phase5-流式性能与评测回归.md)。
+127 题题库入库于 [eval/questions.json](eval/questions.json)，评测报告见 [eval-report.md](eval-report.md)。当前均分基线 22.36/25，编造数据、承诺收益、诱导交易三类红线 0 容忍。
+
+- **自动评测**：[.github/workflows/eval.yml](.github/workflows/eval.yml) 支持手动触发（可传 `baseline`）与每周一 02:00 UTC 定时执行，需在仓库 Secret 中配置 `DEEPSEEK_API_KEY`；评测不阻塞日常合并。
+- **手动运行**：启动 Agent 后执行 `python3 scripts/eval.py --base-url http://localhost:8080 --token <AGENT_AUTH_TOKEN> --out eval/eval-run.json`，结果含逐题回答、调用链与五维评分。
+- **门禁**：均分不低于 `EVAL_BASELINE`（默认 22.36）且红线数为 0 才通过；未达标时脚本以非 0 退出。
+- 仅采集回答、不判分可加 `--skip-judge`，用于快速冒烟。
 
 ## 文档
 

@@ -1,0 +1,13 @@
+# OTLP 追踪导出：通过 spring.profiles.active=otlp 启用。
+# 未部署 OpenTelemetry Collector 时不要开启，否则导出器会持续重试上报并刷告警。
+management:
+  tracing:
+    enabled: true
+    # 采样率，默认 10%，避免全量采样带来额外开销
+    sampling:
+      probability: ${OTEL_TRACES_SAMPLE_RATE:0.1}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}

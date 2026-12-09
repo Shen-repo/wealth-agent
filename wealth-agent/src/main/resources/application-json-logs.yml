@@ -1,0 +1,6 @@
+# 结构化 JSON 日志：通过 spring.profiles.active=json-logs 启用，字段遵循 ECS 约定，
+# 便于日志平台按字段检索与聚合；未启用时保持 Spring Boot 默认的控制台格式。
+logging:
+  structured:
+    format:
+      console: ecs

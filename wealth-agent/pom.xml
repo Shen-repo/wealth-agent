@@ -31,6 +31,8 @@
         <agentscope.version>2.0.5</agentscope.version>
         <jacoco.version>0.8.13</jacoco.version>
         <checkstyle.plugin.version>3.6.0</checkstyle.plugin.version>
+        <!-- 与 Spring Boot 管理的 opentelemetry-bom 对齐，修正传递依赖带来的 alpha 版本不一致 -->
+        <opentelemetry-incubator.version>1.68.0-alpha</opentelemetry-incubator.version>
     </properties>
 
     <dependencyManagement>
@@ -39,6 +41,13 @@
                 <groupId>io.agentscope</groupId>
                 <artifactId>agentscope-bom</artifactId>
                 <version>${agentscope.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>io.opentelemetry</groupId>
+                <artifactId>opentelemetry-bom-alpha</artifactId>
+                <version>${opentelemetry-incubator.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -66,6 +75,20 @@
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+
+        <!-- 分布式追踪：默认关闭；叠加 profile=otlp 后启用 OpenTelemetry 追踪与 OTLP 导出 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-micrometer-tracing-opentelemetry</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-tracing-bridge-otel</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-exporter-otlp</artifactId>
         </dependency>
 
         <dependency>
