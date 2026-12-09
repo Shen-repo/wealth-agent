@@ -142,7 +142,7 @@ class ChatControllerStreamTest {
         when(agent.streamEvents(any(Msg.class), any(RuntimeContext.class)))
                 .thenReturn(Flux.<AgentEvent>never().doOnCancel(() -> cancelled.set(true)));
 
-        SseEmitter emitter = controller.chatStream(new ChatRequest(NORMAL_MESSAGE, "s-2", "u-2"));
+        SseEmitter emitter = controller.chatStream(new ChatRequest(NORMAL_MESSAGE, "s-2", "u-2"), null);
         Runnable timeoutCallback = (Runnable) readEmitterCallback(emitter, "timeoutCallback");
         timeoutCallback.run();
 
@@ -159,7 +159,7 @@ class ChatControllerStreamTest {
         when(agent.streamEvents(any(Msg.class), any(RuntimeContext.class)))
                 .thenReturn(Flux.<AgentEvent>never().doOnCancel(() -> cancelled.set(true)));
 
-        SseEmitter emitter = controller.chatStream(new ChatRequest(NORMAL_MESSAGE, "s-3", "u-3"));
+        SseEmitter emitter = controller.chatStream(new ChatRequest(NORMAL_MESSAGE, "s-3", "u-3"), null);
         Consumer<Throwable> errorCallback =
                 (Consumer<Throwable>) readEmitterCallback(emitter, "errorCallback");
         errorCallback.accept(new IllegalStateException("客户端异常断开"));

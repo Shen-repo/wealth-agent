@@ -4,12 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.shen.wealthagent.config.AgentHttpProperties;
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.http.HttpServletRequest;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.util.HexFormat;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
- * Agent HTTP 守卫测试：覆盖令牌鉴权、客户端限流与路径过滤。
+ * Agent HTTP 守卫测试：覆盖令牌鉴权、网关身份校验、客户端限流与路径过滤。
  *
  * @author shen
  * @since 2026-12-09
@@ -17,6 +23,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 class AgentHttpGuardFilterTest {
 
     private static final String TOKEN = "agent-secret";
+    private static final String GATEWAY_SECRET = "gateway-secret";
+    private static final String USER_ID = "u-1001";
 
     @Test
     void apiRequestWithoutToken_rejectedWith401() throws Exception {
@@ -131,8 +139,98 @@ class AgentHttpGuardFilterTest {
         assertThat(allowed.getStatus()).isEqualTo(200);
     }
 
+    @Test
+    void validGatewaySignature_passesAndExposesVerifiedUserId() throws Exception {
+        AgentHttpGuardFilter filter = gatewayFilter();
+        long timestamp = nowSeconds();
+        MockHttpServletRequest request = identifiedRequest(USER_ID, timestamp, sign(USER_ID, timestamp));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        String[] observedUserId = {null};
+
+        filter.doFilter(request, response, (req, res) -> {
+            observedUserId[0] = ((HttpServletRequest) req).getHeader("X-User-Id");
+        });
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(observedUserId[0]).isEqualTo(USER_ID);
+    }
+
+    @Test
+    void tamperedGatewaySignature_rejectedWith401() throws Exception {
+        AgentHttpGuardFilter filter = gatewayFilter();
+        long timestamp = nowSeconds();
+        MockHttpServletRequest request = identifiedRequest(USER_ID, timestamp, sign("u-forged", timestamp));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        boolean[] invoked = {false};
+
+        filter.doFilter(request, response, markingChain(invoked));
+
+        assertThat(invoked[0]).isFalse();
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(response.getContentAsString()).contains("用户身份");
+    }
+
+    @Test
+    void expiredGatewayTimestamp_rejectedWith401() throws Exception {
+        AgentHttpGuardFilter filter = gatewayFilter();
+        long timestamp = nowSeconds() - 301;
+        MockHttpServletRequest request = identifiedRequest(USER_ID, timestamp, sign(USER_ID, timestamp));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        boolean[] invoked = {false};
+
+        filter.doFilter(request, response, markingChain(invoked));
+
+        assertThat(invoked[0]).isFalse();
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(response.getContentAsString()).contains("用户身份");
+    }
+
+    @Test
+    void noGatewaySecret_ignoresClientSuppliedUserId() throws Exception {
+        AgentHttpGuardFilter filter = filter("", 60);
+        MockHttpServletRequest request = apiRequest();
+        request.addHeader("X-User-Id", "forged-user");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        String[] observedUserId = {"not-null"};
+
+        filter.doFilter(request, response, (req, res) -> {
+            observedUserId[0] = ((HttpServletRequest) req).getHeader("X-User-Id");
+        });
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(observedUserId[0]).isNull();
+    }
+
     private static AgentHttpGuardFilter filter(String token, int limit) {
-        return new AgentHttpGuardFilter(new AgentHttpProperties(token, limit));
+        return new AgentHttpGuardFilter(new AgentHttpProperties(token, limit, null, 300));
+    }
+
+    private static AgentHttpGuardFilter gatewayFilter() {
+        return gatewayFilter(GATEWAY_SECRET, 300);
+    }
+
+    private static AgentHttpGuardFilter gatewayFilter(String secret, long maxSkewSeconds) {
+        return new AgentHttpGuardFilter(new AgentHttpProperties(TOKEN, 60, secret, maxSkewSeconds));
+    }
+
+    private static MockHttpServletRequest identifiedRequest(String userId, long timestamp, String signature) {
+        MockHttpServletRequest request = apiRequest();
+        request.addHeader("Authorization", "Bearer " + TOKEN);
+        request.addHeader("X-User-Id", userId);
+        request.addHeader("X-User-Timestamp", String.valueOf(timestamp));
+        request.addHeader("X-User-Signature", signature);
+        return request;
+    }
+
+    private static String sign(String userId, long timestamp) throws GeneralSecurityException {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(GATEWAY_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] digest = mac.doFinal((userId + "\n" + timestamp).getBytes(StandardCharsets.UTF_8));
+        return HexFormat.of().formatHex(digest);
+    }
+
+    private static long nowSeconds() {
+        return System.currentTimeMillis() / 1000;
     }
 
     private static MockHttpServletRequest apiRequest() {

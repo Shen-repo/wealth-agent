@@ -23,13 +23,17 @@ mcp:
     research-url: ${MCP_RESEARCH_URL:http://localhost:8081/mcp/research}
 
 # Agent HTTP 接入：令牌为空时不鉴权（仅限本地开发），生产必须设置 AGENT_AUTH_TOKEN
+# 网关身份：配置 AGENT_GATEWAY_SECRET 后校验网关注入的签名用户标识，未配置时忽略 X-User-Id
 agent:
   http:
     auth-token: ${AGENT_AUTH_TOKEN:}
     rate-limit-per-minute: ${AGENT_RATE_LIMIT_PER_MINUTE:60}
+    gateway-secret: ${AGENT_GATEWAY_SECRET:}
+    gateway-max-skew-seconds: ${AGENT_GATEWAY_MAX_SKEW_SECONDS:300}
 
 # 可观测性：health/info 供探活，prometheus 供指标抓取；不暴露其他管理端点
 # 指标统一附加 application 标签，便于多服务共用一套 Prometheus 时区分来源
+# 分布式追踪默认关闭，启用 OTLP 导出请叠加 spring.profiles.active=otlp
 management:
   endpoints:
     web:
@@ -41,3 +45,5 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
+  tracing:
+    enabled: false

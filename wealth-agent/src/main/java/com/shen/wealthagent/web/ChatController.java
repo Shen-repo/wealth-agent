@@ -26,6 +26,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -91,14 +92,16 @@ public class ChatController {
      * 等待完整回复后一次性返回，因此不产生任何增量事件。</p>
      *
      * @param request 聊天请求（用户消息、会话ID、客户ID）
+     * @param gatewayUserId 网关签名校验通过的用户标识，未经过网关时为 null
      * @return 聊天响应（回复、会话ID、是否拒答、调用链、耗时）
      */
     @PostMapping("/api/chat")
-    public ChatResponse chat(@RequestBody ChatRequest request) {
+    public ChatResponse chat(@RequestBody ChatRequest request,
+            @RequestHeader(value = "X-User-Id", required = false) String gatewayUserId) {
         validateMessage(request.message());
         // 会话ID由前端传入以续接上下文，缺失时才新建；客户ID缺省沿用会话ID，保证工具侧始终有客户维度。
         String sessionId = blankToDefault(request.sessionId(), UUID.randomUUID().toString());
-        String userId = blankToDefault(request.userId(), sessionId);
+        String userId = resolveUserId(gatewayUserId, request.userId(), sessionId);
 
         // 前置合规/拒答判定：命中硬红线直接拦截，不进入模型
         Optional<String> refusal = complianceService.refuse(request.message());
@@ -144,14 +147,16 @@ public class ChatController {
      * </ul>
      *
      * @param request 聊天请求（用户消息、会话ID、客户ID）
+     * @param gatewayUserId 网关签名校验通过的用户标识，未经过网关时为 null
      * @return SSE 事件发射器（delta 文本增量 / done 完成 / error 异常）
      */
     @PostMapping(value = "/api/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter chatStream(@RequestBody ChatRequest request) {
+    public SseEmitter chatStream(@RequestBody ChatRequest request,
+            @RequestHeader(value = "X-User-Id", required = false) String gatewayUserId) {
         // 1. 入参校验必须在创建 emitter 之前完成：此时抛 400 仍能返回标准 JSON 错误体。
         validateMessage(request.message());
         String sessionId = blankToDefault(request.sessionId(), UUID.randomUUID().toString());
-        String userId = blankToDefault(request.userId(), sessionId);
+        String userId = resolveUserId(gatewayUserId, request.userId(), sessionId);
         // 2. 先建 emitter 再调模型：emitter 本身就是要返回的响应体，也是后续所有事件的唯一出口；
         //    订阅一旦开始就可能立刻产生 delta，emitter 必须先就位承接。
         SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
@@ -255,6 +260,21 @@ public class ChatController {
         return params.entrySet().stream()
                 .map(e -> e.getKey() + "=" + e.getValue())
                 .collect(Collectors.joining(", "));
+    }
+
+    /**
+     * 解析客户ID，优先级为网关身份、请求体 userId、会话ID。
+     *
+     * <p>网关身份来自 {@link AgentHttpGuardFilter} 签名校验后的请求头，可信度最高；
+     * 未经过网关时沿用请求体，保证本地调试与既有调用方仍可用。</p>
+     *
+     * @param gatewayUserId 网关校验通过的用户标识，可为 null
+     * @param bodyUserId 请求体携带的客户ID，可为 null
+     * @param sessionId 会话ID，作为最终兜底
+     * @return 非空白的客户ID
+     */
+    private static String resolveUserId(String gatewayUserId, String bodyUserId, String sessionId) {
+        return blankToDefault(gatewayUserId, blankToDefault(bodyUserId, sessionId));
     }
 
     /**
