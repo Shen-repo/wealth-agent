@@ -42,11 +42,12 @@ npm run dev
 ```text
 src/
   App.vue              对话主界面：发送、流式接收、Markdown 渲染、调用链展示
+  App.spec.ts          组件测试：欢迎态、流式渲染、错误/拒答、重复提交、新会话
   main.ts              应用入口
   style.css            全局样式
   utils/sse.ts         SSE 帧解析（纯函数）
   utils/sse.spec.ts    SSE 解析单元测试
-nginx.conf             容器部署时的 nginx 配置
+default.conf.template  容器部署时的 nginx 配置模板（运行时注入 Agent 令牌）
 ```
 
 ## 质量门禁
