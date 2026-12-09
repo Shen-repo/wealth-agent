@@ -46,7 +46,8 @@ Agent 负责对话编排、合规拦截与调用链采集；MCP Server 只暴露
 - `POST /api/chat/stream`：SSE，事件为 `delta` / `done` / `error`。
 - `/api` 接口：配置 `AGENT_AUTH_TOKEN` 后需携带 `Authorization: Bearer <token>`，否则返回 401；单客户端每分钟超过 `AGENT_RATE_LIMIT_PER_MINUTE` 返回 429。
 - `POST /mcp/product|allocation|research`：MCP Streamable HTTP，需 `Authorization: Bearer <token>`。
-- `GET /actuator/health`：健康检查，仅暴露 `health` 与 `info`。
+- `GET /actuator/health`：健康检查，与 `info`、`prometheus` 一同暴露，供容器探活与指标抓取。
+- `GET /actuator/prometheus`：Prometheus 指标，含 JVM 指标与 HTTP 请求延迟直方图，统一带 `application` 标签。
 
 请求与响应字段见[根目录 README](../README.md#接口)。
 
@@ -56,7 +57,7 @@ Agent 负责对话编排、合规拦截与调用链采集；MCP Server 只暴露
 ./mvnw verify
 ```
 
-包含 64 个单元/集成测试、Checkstyle 检查，以及 JaCoCo 覆盖率门禁（行 75%、分支 45%）。
+包含 66 个单元/集成测试、Checkstyle 检查，以及 JaCoCo 覆盖率门禁（行 75%、分支 45%）。
 
 ## 数据说明
 

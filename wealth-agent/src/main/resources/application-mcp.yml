@@ -17,9 +17,15 @@ mcp:
     allocation-path: /mcp/allocation
     research-path: /mcp/research
 
-# 健康检查：只暴露 health 与 info，供容器编排探活，不暴露其他管理端点
+# 可观测性：health/info 供探活，prometheus 供指标抓取；不暴露其他管理端点
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true

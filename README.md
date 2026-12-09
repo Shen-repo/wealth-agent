@@ -126,6 +126,13 @@ curl http://localhost:8080/actuator/health   # Agent
 curl http://localhost:8081/actuator/health   # MCP Server
 ```
 
+指标（Prometheus 文本格式，含 JVM 指标与 `http.server.requests` 延迟直方图，统一带 `application` 标签）：
+
+```bash
+curl http://localhost:8080/actuator/prometheus   # Agent
+curl http://localhost:8081/actuator/prometheus   # MCP Server
+```
+
 ## 接口
 
 `/api` 接口支持 Bearer 鉴权与按客户端限流：
@@ -192,7 +199,7 @@ SSE 流式返回，事件名为 `delta`、`done`、`error`，`data` 为 `ChatStr
 ## 质量门禁
 
 ```bash
-# 后端：64 个用例 + Checkstyle + JaCoCo（行 75%、分支 45% 下限）
+# 后端：66 个用例 + Checkstyle + JaCoCo（行 75%、分支 45% 下限）
 cd wealth-agent && ./mvnw verify
 
 # 前端：lint + 单测 + 类型检查与构建

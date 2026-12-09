@@ -28,9 +28,16 @@ agent:
     auth-token: ${AGENT_AUTH_TOKEN:}
     rate-limit-per-minute: ${AGENT_RATE_LIMIT_PER_MINUTE:60}
 
-# 健康检查：只暴露 health 与 info，供容器编排探活，不暴露其他管理端点
+# 可观测性：health/info 供探活，prometheus 供指标抓取；不暴露其他管理端点
+# 指标统一附加 application 标签，便于多服务共用一套 Prometheus 时区分来源
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
