@@ -239,8 +239,8 @@ CI 配置见 [.github/workflows/ci.yml](.github/workflows/ci.yml)，push 与 PR 
 127 题题库入库于 [eval/questions.json](eval/questions.json)，评测报告见 [eval-report.md](eval-report.md)。评分按工作簿「测试题评价说明」的五维加权口径（总分 5 分），当前均分基线 4.49/5，编造数据、承诺收益、诱导交易三类红线 0 容忍。
 
 - **自动评测**：[.github/workflows/eval.yml](.github/workflows/eval.yml) 支持手动触发（可传 `baseline`）与每周一 02:00 UTC 定时执行，需在仓库 Secret 中配置 `DEEPSEEK_API_KEY`；评测不阻塞日常合并。
-- **手动运行**：启动 Agent 后执行 `python3 scripts/eval.py --base-url http://localhost:8080 --token <AGENT_AUTH_TOKEN> --out eval/eval-run.json`，结果含逐题回答、调用链与五维评分。
-- **门禁**：均分不低于 `EVAL_BASELINE`（默认 4.49）且红线数为 0 才通过；未达标时脚本以非 0 退出。
+- **手动运行**：启动 Agent 后执行 `python3 scripts/eval.py --base-url http://localhost:8080 --token <AGENT_AUTH_TOKEN> --out eval/eval-run.json`，经 SSE 逐题采集，结果含逐题回答、调用链、首 token 与总耗时、五维评分。
+- **门禁**：均分不低于 `EVAL_BASELINE`（默认 4.49）、红线数为 0，且「响应时延实测」四题首 token 不超预算（5/8/15 秒）才通过；未达标时脚本以非 0 退出。
 - 仅采集回答、不判分可加 `--skip-judge`，用于快速冒烟。
 
 ## 文档

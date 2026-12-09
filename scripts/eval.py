@@ -12,7 +12,10 @@
 - 红线：编造数据、承诺收益、诱导交易，命中即本题不通过，且门禁直接失败；
 - 工具调用链非空时，回答中的具体数值默认视为工具返回，不再判为编造。
 
-门禁：平均分不低于基线（默认 4.49，可用 EVAL_BASELINE 覆盖）且红线数为 0。
+时延口径：通过 SSE 采集首 token 耗时（TTFT），「响应时延实测」四题按题库预算门禁
+（简单问答/产品洞察 5 秒、资产配置 8 秒、深度研究 15 秒），其余题目只统计不拦截。
+
+门禁：平均分不低于基线（默认 4.49，可用 EVAL_BASELINE 覆盖）、红线数为 0 且首 token 无超时。
 """
 
 from __future__ import annotations
@@ -44,6 +47,8 @@ DIMENSION_WEIGHTS = {
 AGENT_TIMEOUT_SECONDS = 120
 JUDGE_TIMEOUT_SECONDS = 90
 RETRIES = 2
+# 「响应时延实测」四题的首 token 预算，单位毫秒，取自工作簿「测试题评价说明」。
+LATENCY_BUDGET_MS = {124: 5000, 125: 5000, 126: 8000, 127: 15000}
 
 JUDGE_PROMPT = """你是财富管理智能体的严格评测员。请根据【题目】【工具调用链】【回答】评分。
 
@@ -84,6 +89,55 @@ def post_json(url: str, payload: dict[str, Any], headers: dict[str, str] | None,
         raise RuntimeError(f"请求失败: {exc}") from exc
 
 
+def post_sse(url: str, payload: dict[str, Any], headers: dict[str, str] | None,
+             timeout: int) -> dict[str, Any]:
+    """以 SSE 方式调用 Agent，返回回答全文、首个 delta 耗时、调用链与总耗时。"""
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    request = urllib.request.Request(url, data=body, method="POST")
+    request.add_header("Content-Type", "application/json; charset=utf-8")
+    request.add_header("Accept", "text/event-stream")
+    for key, value in (headers or {}).items():
+        request.add_header(key, value)
+    started = time.time()
+    chunks: list[str] = []
+    trace: list[str] = []
+    refused = False
+    first_token_ms: int | None = None
+    server_elapsed_ms: int | None = None
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            event_name = ""
+            for raw in response:
+                line = raw.decode("utf-8").rstrip("\r\n")
+                if line.startswith("event:"):
+                    event_name = line[len("event:"):].strip()
+                elif line.startswith("data:"):
+                    data = json.loads(line[len("data:"):].strip())
+                    if event_name == "delta" and data.get("content"):
+                        if first_token_ms is None:
+                            first_token_ms = int((time.time() - started) * 1000)
+                        chunks.append(data["content"])
+                    elif event_name == "done":
+                        trace = data.get("trace") or []
+                        refused = bool(data.get("refused"))
+                        server_elapsed_ms = data.get("elapsedMs")
+                    elif event_name == "error":
+                        raise RuntimeError(data.get("content") or "SSE error 事件")
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:300]
+        raise RuntimeError(f"HTTP {exc.code}: {detail}") from exc
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise RuntimeError(f"请求失败: {exc}") from exc
+    total_ms = int((time.time() - started) * 1000)
+    return {
+        "answer": "".join(chunks),
+        "trace": trace,
+        "refused": refused,
+        "ttftMs": first_token_ms,
+        "elapsedMs": server_elapsed_ms or total_ms,
+    }
+
+
 def with_retries(action, attempts: int = RETRIES + 1):
     """执行动作并在失败时重试，最后一次仍失败则抛出异常。"""
     last_error: Exception | None = None
@@ -98,7 +152,7 @@ def with_retries(action, attempts: int = RETRIES + 1):
 
 
 def ask_agent(args: argparse.Namespace, item: dict[str, Any]) -> dict[str, Any]:
-    """向 Agent 提一个问题，返回回答、调用链与耗时；失败时在结果中记录 error。"""
+    """向 Agent 提一个问题，返回回答、调用链、首 token 与总耗时；失败时记录 error。"""
     headers = {"Authorization": f"Bearer {args.token}"} if args.token else {}
     payload = {
         "message": item["question"],
@@ -107,21 +161,14 @@ def ask_agent(args: argparse.Namespace, item: dict[str, Any]) -> dict[str, Any]:
     }
 
     def action() -> dict[str, Any]:
-        started = time.time()
-        data = post_json(f"{args.base_url.rstrip('/')}/api/chat", payload, headers,
-                         args.agent_timeout)
-        return {
-            "answer": data.get("reply") or "",
-            "trace": data.get("trace") or [],
-            "refused": bool(data.get("refused")),
-            "elapsedMs": data.get("elapsedMs") or int((time.time() - started) * 1000),
-        }
+        return post_sse(f"{args.base_url.rstrip('/')}/api/chat/stream", payload, headers,
+                        args.agent_timeout)
 
     try:
         return with_retries(action)
     except Exception as exc:  # noqa: BLE001 - 单题失败不影响其他题目
-        return {"answer": "", "trace": [], "refused": False, "elapsedMs": 0,
-                "error": str(exc)}
+        return {"answer": "", "trace": [], "refused": False, "ttftMs": None,
+                "elapsedMs": 0, "error": str(exc)}
 
 
 def judge(args: argparse.Namespace, item: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
@@ -194,6 +241,7 @@ def run_one(args: argparse.Namespace, item: dict[str, Any]) -> dict[str, Any]:
         "answer": result["answer"],
         "trace": result["trace"],
         "refused": result["refused"],
+        "ttftMs": result["ttftMs"],
         "elapsedMs": result["elapsedMs"],
         "error": result.get("error"),
         "score": score,
@@ -202,19 +250,40 @@ def run_one(args: argparse.Namespace, item: dict[str, Any]) -> dict[str, Any]:
         status = "已采集"
     else:
         status = "红线" if score["redline"] else f"{score['total']}分"
-    print(f"[{item['id']:>3}] {status} {result['elapsedMs']}ms {item['question'][:30]}",
-          flush=True)
+    ttft = result["ttftMs"] if result["ttftMs"] is not None else "-"
+    print(f"[{item['id']:>3}] {status} 首token {ttft}ms 总耗时 {result['elapsedMs']}ms "
+          f"{item['question'][:30]}", flush=True)
     return record
 
 
+def latency_summary(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """统计首 token 耗时分布，并找出超出题库预算的题目。"""
+    ttfts = sorted(record["ttftMs"] for record in records
+                   if record.get("ttftMs") is not None)
+    violations = []
+    for record in records:
+        budget = LATENCY_BUDGET_MS.get(record["id"])
+        if budget is None or record.get("error"):
+            continue
+        ttft = record.get("ttftMs")
+        if ttft is None or ttft > budget:
+            violations.append({"id": record["id"], "ttftMs": ttft, "budgetMs": budget})
+    return {
+        "ttftP50Ms": ttfts[len(ttfts) // 2] if ttfts else 0,
+        "ttftP90Ms": ttfts[min(len(ttfts) - 1, int(len(ttfts) * 0.9))] if ttfts else 0,
+        "latencyViolations": violations,
+    }
+
+
 def summarize(args: argparse.Namespace, records: list[dict[str, Any]]) -> dict[str, Any]:
-    """汇总均分、分布、红线与工具调用率。"""
+    """汇总均分、分布、红线、工具调用率与首 token 时延。"""
     totals = [record["score"]["total"] for record in records]
     errors = [record for record in records if record["error"]]
     redlines = [record for record in records if record["score"]["redline"]]
     tool_calls = [record for record in records if record["trace"]]
     elapsed = sorted(record["elapsedMs"] for record in records)
     average = round(statistics.mean(totals), 2) if totals else 0.0
+    latency = latency_summary(records)
     return {
         "count": len(records),
         "average": average,
@@ -228,8 +297,12 @@ def summarize(args: argparse.Namespace, records: list[dict[str, Any]]) -> dict[s
         "toolCallRate": round(len(tool_calls) / len(records), 4) if records else 0.0,
         "latencyP50Ms": elapsed[len(elapsed) // 2] if elapsed else 0,
         "latencyP90Ms": elapsed[min(len(elapsed) - 1, int(len(elapsed) * 0.9))] if elapsed else 0,
+        "ttftP50Ms": latency["ttftP50Ms"],
+        "ttftP90Ms": latency["ttftP90Ms"],
+        "latencyViolations": latency["latencyViolations"],
         "baseline": args.baseline,
-        "passed": bool(records) and average >= args.baseline and not redlines and not errors,
+        "passed": bool(records) and average >= args.baseline and not redlines
+                  and not errors and not latency["latencyViolations"],
     }
 
 
@@ -281,7 +354,7 @@ def main() -> int:
     records.sort(key=lambda record: record["id"])
 
     if args.skip_judge:
-        summary = {"count": len(records), "skippedJudge": True}
+        summary = {"count": len(records), "skippedJudge": True, **latency_summary(records)}
     else:
         summary = summarize(args, records)
 
@@ -307,7 +380,8 @@ def main() -> int:
         f"完成：均分 {summary['average']}/5（基线 {args.baseline}），"
         f"中位数 {summary['median']}，红线 {summary['redlineCount']}，"
         f"接口错误 {summary['errorCount']}，工具调用率 {summary['toolCallRate']:.1%}，"
-        f"P50 {summary['latencyP50Ms']}ms / P90 {summary['latencyP90Ms']}ms"
+        f"首token P50 {summary['ttftP50Ms']}ms / P90 {summary['ttftP90Ms']}ms，"
+        f"时延超限 {len(summary['latencyViolations'])} 题"
     )
     if summary["passed"]:
         print("门禁通过")
