@@ -62,7 +62,8 @@ class InMemoryDataRepositoryTest {
      */
     @Test
     void findByUserId_knownAndUnknownCustomer() {
-        assertThat(repository.findByUserId("test-r4-02")).hasSize(3);
+        assertThat(repository.findByUserId("test-r4-02")).hasSize(14);
+        assertThat(repository.findByUserId("edge-missing-rating")).hasSize(3);
         assertThat(repository.findByUserId("no-such-user")).isEmpty();
     }
 

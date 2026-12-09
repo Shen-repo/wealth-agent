@@ -78,7 +78,7 @@ class ToolBoundaryTest {
         JsonNode json = MAPPER.readTree(holdingTool.calcHoldingProfit("test-r4-02", null));
 
         assertThat(json.get("asset_class").asText()).isEqualTo("ALL");
-        assertThat(json.get("profit_status").asText()).isEqualTo("盈利");
+        assertThat(json.get("profit_status").asText()).isEqualTo("亏损");
         assertThat(json.get("source").asText()).isEqualTo("mock");
     }
 

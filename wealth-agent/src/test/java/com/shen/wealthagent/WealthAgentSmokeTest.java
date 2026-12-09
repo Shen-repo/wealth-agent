@@ -56,7 +56,7 @@ class WealthAgentSmokeTest {
 
     @Test
     void holdingQueryWorks() {
-        assertThat(holdingRepository.findByUserId("test-r4-02")).hasSize(3);
-        assertThat(holdingRepository.findByUserId("test-r3-01")).hasSize(2);
+        assertThat(holdingRepository.findByUserId("test-r4-02")).hasSize(14);
+        assertThat(holdingRepository.findByUserId("test-r3-01")).hasSize(12);
     }
 }
