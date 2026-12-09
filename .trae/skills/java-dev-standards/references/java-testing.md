@@ -26,6 +26,6 @@
 
 - 测试类与源码同包路径，位于 `src/test/java`。
 - 测试框架用 JUnit 5 + AssertJ；Mockito 可用但当前未用；无 Testcontainers、无 H2。
-- 现有 8 个用例分布：`McpContractTest` 3（三个 endpoint 的工具清单、调用链路与 401 鉴权）、`McpRemoteToolkitTest` 1（Agent 侧 Toolkit 注册并执行远程工具）、`WealthAgentSmokeTest` 3（上下文装配、产品查询、持仓查询）、`WealthAgentApplicationTests` 1（上下文加载）。
+- 现有 70 个用例：Web 鉴权/网关身份/限流 11、对话流式 9、合规红线 11、工具边界 14、Mock 仓库 8、调用链 3、MCP 契约与鉴权 8、Actuator 指标 2、启动与上下文装配 4。
 - 测试方法名用描述性 camelCase 表达「测什么、什么条件、期望什么」，如 `productEndpointExposesToolsAndCalls`，不用 `test1`。
 - 断言带失败提示文案，说明预期，便于定位。
