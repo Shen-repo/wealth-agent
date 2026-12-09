@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: wealth-agent
+
+# DeepSeek（OpenAI 兼容协议）
+# 安全要求：密钥只能通过环境变量注入，禁止在本文件或源码中出现明文
+agentscope:
+  deepseek:
+    api-key: ${DEEPSEEK_API_KEY:}
+    model-name: ${DEEPSEEK_MODEL:deepseek-chat}
+    base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+  state:
+    store-dir: ${AGENT_STATE_DIR:./data/agent-state}
+
+# MCP 配置：Agent 作为 Client 连接独立部署的 MCP Server
+# mode=remote 走 MCP 协议；mode=local 仅用于单元测试与离线调试（直接注册本地工具）
+mcp:
+  auth-token: ${MCP_AUTH_TOKEN:}
+  client:
+    mode: ${MCP_CLIENT_MODE:remote}
+    product-url: ${MCP_PRODUCT_URL:http://localhost:8081/mcp/product}
+    allocation-url: ${MCP_ALLOCATION_URL:http://localhost:8081/mcp/allocation}
+    research-url: ${MCP_RESEARCH_URL:http://localhost:8081/mcp/research}

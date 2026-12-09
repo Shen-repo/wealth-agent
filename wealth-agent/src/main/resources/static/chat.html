@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 财富智能体 - 对话</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; background: #f0f2f5; color: #222; }
+        .app { max-width: 760px; margin: 0 auto; height: 100vh; display: flex; flex-direction: column; }
+        header { padding: 14px 16px; background: #fff; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; justify-content: space-between; }
+        header h1 { font-size: 17px; margin: 0; }
+        header .meta { font-size: 12px; color: #888; }
+        #new-session { padding: 6px 14px; font-size: 13px; border: 1px solid #d1d5db; background: #fff; color: #333; border-radius: 6px; cursor: pointer; }
+        #new-session:hover { background: #f3f4f6; }
+        #chat { flex: 1; overflow-y: auto; padding: 20px 16px; display: flex; flex-direction: column; gap: 14px; }
+        .row { display: flex; }
+        .row.user { justify-content: flex-end; }
+        .row.assistant { justify-content: flex-start; }
+        .bubble { max-width: 82%; padding: 10px 14px; border-radius: 12px; font-size: 14px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
+        .row.user .bubble { background: #1a73e8; color: #fff; border-bottom-right-radius: 3px; }
+        .row.assistant .bubble { background: #fff; color: #222; border: 1px solid #e5e7eb; border-bottom-left-radius: 3px; }
+        .row.assistant .bubble.refused { background: #fef2f2; border-color: #fecaca; }
+        .row.assistant .bubble.typing { color: #999; }
+        .composer { padding: 12px 16px; background: #fff; border-top: 1px solid #e5e7eb; display: flex; gap: 10px; align-items: flex-end; }
+        #message { flex: 1; min-height: 44px; max-height: 140px; padding: 11px 12px; font-size: 14px; font-family: inherit; border: 1px solid #d1d5db; border-radius: 8px; resize: none; outline: none; }
+        #message:focus { border-color: #1a73e8; }
+        #send { padding: 11px 22px; font-size: 14px; border: none; background: #1a73e8; color: #fff; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+        #send:disabled { background: #9db9e8; cursor: not-allowed; }
+        .hint { font-size: 12px; color: #aaa; }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <header>
+            <h1>AI 财富智能体</h1>
+            <button id="new-session" onclick="newSession()">新会话</button>
+        </header>
+        <div id="chat"></div>
+        <div class="composer">
+            <textarea id="message" placeholder="例如：广发沪深300ETF联接A的产品类型和跟踪标的是什么？"></textarea>
+            <button id="send" onclick="send()">发送</button>
+        </div>
+    </div>
+
+    <script>
+        let sessionId = null;
+
+        function addRow(role, text, extraClass) {
+            const chat = document.getElementById('chat');
+            const row = document.createElement('div');
+            row.className = 'row ' + role;
+            const bubble = document.createElement('div');
+            bubble.className = 'bubble' + (extraClass ? ' ' + extraClass : '');
+            bubble.textContent = text;
+            row.appendChild(bubble);
+            chat.appendChild(row);
+            chat.scrollTop = chat.scrollHeight;
+            return bubble;
+        }
+
+        function newSession() {
+            sessionId = null;
+            document.getElementById('chat').innerHTML = '';
+            document.getElementById('message').value = '';
+            document.getElementById('message').focus();
+        }
+
+        async function send() {
+            const input = document.getElementById('message');
+            const btn = document.getElementById('send');
+            const msg = input.value.trim();
+            if (!msg) return;
+
+            addRow('user', msg);
+            input.value = '';
+            const typing = addRow('assistant', '思考中…', 'typing');
+            btn.disabled = true;
+
+            try {
+                const body = { message: msg };
+                if (sessionId) body.sessionId = sessionId;
+                const resp = await fetch('/api/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const data = await resp.json();
+                sessionId = data.sessionId || sessionId;
+                typing.remove();
+                addRow('assistant', data.reply || JSON.stringify(data), data.refused ? 'refused' : '');
+            } catch (e) {
+                typing.remove();
+                addRow('assistant', '请求失败：' + e.message, 'refused');
+            } finally {
+                btn.disabled = false;
+                input.focus();
+            }
+        }
+
+        document.getElementById('message').addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                send();
+            }
+        });
+    </script>
+</body>
+</html>

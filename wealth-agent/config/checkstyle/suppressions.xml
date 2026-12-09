@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!DOCTYPE suppressions PUBLIC
+        "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN"
+        "https://checkstyle.org/dtds/suppressions_1_2.dtd">
+
+<!--
+  规则抑制清单：仅用于确有客观原因的例外，新增条目必须写明原因。
+-->
+<suppressions>
+    <!-- mock 数据集以单行长文本承载产品/资讯字段，拆行反而降低可读性 -->
+    <suppress files="InMemoryDataRepository\.java" checks="LineLength"/>
+    <!-- AgentConfig 的系统提示词是文本块（text block），行宽由提示词内容决定，不应按代码折行 -->
+    <suppress files="AgentConfig\.java" checks="LineLength"/>
+</suppressions>
