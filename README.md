@@ -59,6 +59,8 @@ wealth-agent-frontend/           Vue 3 前端
 |---|---|---|---|
 | `DEEPSEEK_API_KEY` | Agent 必填 | 无 | DeepSeek API Key，缺失时启动失败 |
 | `MCP_AUTH_TOKEN` | MCP Server 必填 | 无 | MCP 鉴权令牌，缺失时服务拒绝启动；Agent 远程模式需与之一致 |
+| `AGENT_AUTH_TOKEN` | 生产必填 | 无 | Agent HTTP 鉴权令牌；为空时不做鉴权，仅限本地开发 |
+| `AGENT_RATE_LIMIT_PER_MINUTE` | 否 | `60` | 单客户端每分钟请求上限，小于等于 0 表示不限流 |
 | `MCP_CLIENT_MODE` | 否 | `remote` | `remote` 调用 MCP Server；`local` 直接注册本地工具，供离线调试 |
 | `DEEPSEEK_MODEL` | 否 | `deepseek-chat` | 模型名称 |
 | `DEEPSEEK_BASE_URL` | 否 | `https://api.deepseek.com` | 模型服务地址 |
@@ -81,6 +83,7 @@ export MCP_AUTH_TOKEN=<token>
 cd wealth-agent
 export DEEPSEEK_API_KEY=<key>
 export MCP_AUTH_TOKEN=<与上一步一致>
+export AGENT_AUTH_TOKEN=<token>   # 不设置则以无鉴权模式运行，仅限本地开发
 ./mvnw spring-boot:run
 ```
 
@@ -101,6 +104,7 @@ npm run dev
 ```bash
 export MCP_AUTH_TOKEN=<token>
 export DEEPSEEK_API_KEY=<key>
+export AGENT_AUTH_TOKEN=<token>
 docker compose up -d --build
 ```
 
@@ -123,6 +127,13 @@ curl http://localhost:8081/actuator/health   # MCP Server
 ```
 
 ## 接口
+
+`/api` 接口支持 Bearer 鉴权与按客户端限流：
+
+- 配置 `AGENT_AUTH_TOKEN` 后，请求需携带 `Authorization: Bearer <AGENT_AUTH_TOKEN>`，否则返回 `401`。
+- 单客户端每分钟超过 `AGENT_RATE_LIMIT_PER_MINUTE` 次返回 `429`，并带 `Retry-After: 60`。
+- 未配置令牌时不做鉴权，仅用于本地开发；生产环境必须配置。
+- 容器部署时由 nginx 代理注入令牌，浏览器侧不保存令牌。
 
 ### POST /api/chat
 
@@ -181,7 +192,7 @@ SSE 流式返回，事件名为 `delta`、`done`、`error`，`data` 为 `ChatStr
 ## 质量门禁
 
 ```bash
-# 后端：57 个用例 + Checkstyle + JaCoCo（行 75%、分支 45% 下限）
+# 后端：64 个用例 + Checkstyle + JaCoCo（行 75%、分支 45% 下限）
 cd wealth-agent && ./mvnw verify
 
 # 前端：lint + 单测 + 类型检查与构建

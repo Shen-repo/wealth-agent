@@ -1,6 +1,9 @@
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vitest/config'
 
+// 本地启用 Agent 鉴权时，由代理注入令牌，避免令牌进入浏览器产物
+const agentToken = process.env.AGENT_AUTH_TOKEN
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [vue()],
@@ -11,6 +14,7 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:8080',
         changeOrigin: true,
+        headers: agentToken ? { Authorization: `Bearer ${agentToken}` } : {},
       },
     },
   },

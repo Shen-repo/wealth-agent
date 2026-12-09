@@ -34,6 +34,7 @@ services:
     environment:
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:?请先设置 DEEPSEEK_API_KEY}
       MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:?请先设置 MCP_AUTH_TOKEN}
+      AGENT_AUTH_TOKEN: ${AGENT_AUTH_TOKEN:?请先设置 AGENT_AUTH_TOKEN}
       MCP_CLIENT_MODE: remote
       MCP_PRODUCT_URL: http://mcp:8081/mcp/product
       MCP_ALLOCATION_URL: http://mcp:8081/mcp/allocation
@@ -58,6 +59,10 @@ services:
     depends_on:
       agent:
         condition: service_healthy
+    environment:
+      AGENT_AUTH_TOKEN: ${AGENT_AUTH_TOKEN:?请先设置 AGENT_AUTH_TOKEN}
+      # 只替换令牌变量，保留 nginx 自身的 $host、$uri 等变量
+      NGINX_ENVSUBST_FILTER: AGENT_AUTH_TOKEN
     ports:
       - "5173:80"
     restart: unless-stopped

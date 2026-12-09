@@ -22,6 +22,12 @@ mcp:
     allocation-url: ${MCP_ALLOCATION_URL:http://localhost:8081/mcp/allocation}
     research-url: ${MCP_RESEARCH_URL:http://localhost:8081/mcp/research}
 
+# Agent HTTP 接入：令牌为空时不鉴权（仅限本地开发），生产必须设置 AGENT_AUTH_TOKEN
+agent:
+  http:
+    auth-token: ${AGENT_AUTH_TOKEN:}
+    rate-limit-per-minute: ${AGENT_RATE_LIMIT_PER_MINUTE:60}
+
 # 健康检查：只暴露 health 与 info，供容器编排探活，不暴露其他管理端点
 management:
   endpoints:

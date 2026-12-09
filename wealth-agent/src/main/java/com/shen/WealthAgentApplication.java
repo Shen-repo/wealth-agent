@@ -1,7 +1,9 @@
 package com.shen;
 
+import com.shen.wealthagent.config.AgentHttpProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 
 /**
  * AI 财富管理智能体应用入口，负责启动 Spring Boot 应用。
@@ -21,6 +23,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
         "com.shen.wealthagent.trace",
         "com.shen.wealthagent.web"
 })
+@EnableConfigurationProperties(AgentHttpProperties.class)
 public class WealthAgentApplication {
 
     /**

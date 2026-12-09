@@ -31,6 +31,8 @@ Agent 负责对话编排、合规拦截与调用链采集；MCP Server 只暴露
 |---|---|---|
 | `DEEPSEEK_API_KEY` | Agent 必填 | 无 |
 | `MCP_AUTH_TOKEN` | MCP Server 必填 | 无 |
+| `AGENT_AUTH_TOKEN` | 生产必填 | 无（为空时不鉴权，仅限本地开发） |
+| `AGENT_RATE_LIMIT_PER_MINUTE` | 否 | `60` |
 | `MCP_CLIENT_MODE` | 否 | `remote`（`local` 为离线调试） |
 | `DEEPSEEK_MODEL` | 否 | `deepseek-chat` |
 | `MCP_SERVER_PORT` | 否 | `8081` |
@@ -42,6 +44,7 @@ Agent 负责对话编排、合规拦截与调用链采集；MCP Server 只暴露
 
 - `POST /api/chat`：同步返回回复、调用链与耗时。
 - `POST /api/chat/stream`：SSE，事件为 `delta` / `done` / `error`。
+- `/api` 接口：配置 `AGENT_AUTH_TOKEN` 后需携带 `Authorization: Bearer <token>`，否则返回 401；单客户端每分钟超过 `AGENT_RATE_LIMIT_PER_MINUTE` 返回 429。
 - `POST /mcp/product|allocation|research`：MCP Streamable HTTP，需 `Authorization: Bearer <token>`。
 - `GET /actuator/health`：健康检查，仅暴露 `health` 与 `info`。
 
@@ -53,7 +56,7 @@ Agent 负责对话编排、合规拦截与调用链采集；MCP Server 只暴露
 ./mvnw verify
 ```
 
-包含 57 个单元/集成测试、Checkstyle 检查，以及 JaCoCo 覆盖率门禁（行 75%、分支 45%）。
+包含 64 个单元/集成测试、Checkstyle 检查，以及 JaCoCo 覆盖率门禁（行 75%、分支 45%）。
 
 ## 数据说明
 

@@ -21,7 +21,7 @@ npm ci
 npm run dev
 ```
 
-开发端口 `5173`，`/api` 由 Vite 代理到 `http://localhost:8080`，需先启动后端 Agent。
+开发端口 `5173`，`/api` 由 Vite 代理到 `http://localhost:8080`，需先启动后端 Agent。若 Agent 配置了 `AGENT_AUTH_TOKEN`，启动前端前导出同名环境变量，代理会自动注入 Bearer 头。
 
 ## 常用脚本
 
@@ -57,7 +57,7 @@ npm run lint && npm run test && npm run build
 
 ## 部署
 
-容器化部署使用根目录的 `docker-compose.yml`。运行镜像内由 nginx 托管静态资源，并将 `/api` 反向代理到 `agent:8080`；[nginx.conf](nginx.conf) 已关闭代理缓冲并放宽读超时，保证 SSE 增量不被聚合。
+容器化部署使用根目录的 `docker-compose.yml`。运行镜像内由 nginx 托管静态资源，并将 `/api` 反向代理到 `agent:8080`；[default.conf.template](default.conf.template) 已关闭代理缓冲并放宽读超时，保证 SSE 增量不被聚合。Agent 令牌由容器环境注入，浏览器侧不可见。
 
 ## 相关文档
 
